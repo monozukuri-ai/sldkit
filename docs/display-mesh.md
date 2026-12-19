@@ -92,22 +92,40 @@ overlapping at the origin, while the placed assembly measures
 stored tables as the placed assembly; that held only for a sample whose
 component transforms were small.
 
-The stream carries the join that placement needs. The `DisplayLists` stream of
-an Assembly starts with a `uoTempAssemblySHDData_c` declaration followed by an
-MFC string (`ff fe ff`, length, UTF-16LE) holding the assembly's own name, and
-the face tables of each instance are preceded by a `uoTempPartTessData_c`
-record that begins with the instance path `<name>-<number>@<assembly>`; a
-nested occurrence would read `<leaf>-<n>@<sub>-<m>@<root>`, leaf first. A face
-table belongs to the nearest preceding record, which
-`DisplayMeshPart.table_offset` locates in the decoded stream returned by
-`extract_file(..., mode="decoded")`, and `<name>-<number>` matches
-`AssemblyComponent.instance_name` and `instance_number`. sldkit does not
-decode this join or apply `raw_transform`, so
+The stream carries the join and the placement. The `DisplayLists` stream of an
+Assembly starts with a `uoTempAssemblySHDData_c` declaration. Some versions
+follow it with an MFC string (`ff fe ff`, length, UTF-16LE) holding the
+assembly's own name; others start directly with the first instance record.
+Every component instance has one record, at every nesting level and in the
+order of the component tree, sub-assemblies included. A record begins with the
+instance path as an MFC string, root first: `<name>-<number>@<assembly>` for a
+top-level instance and `<sub>-<m>@<assembly>/<name>-<n>@<sub>` for one inside
+a sub-assembly, the same form the `FaceTessellations` directory uses. The path
+is followed by the instance's placement in the root assembly's coordinates:
+one byte that is `1` when a rotation follows, in that case the nine `f64` of
+the rotation (written for row vectors, like `swTransform`), then three `f64`
+of translation in metres and an `f64` scale of `1.0`. Composing the
+`swTransform` values of the component tree along the path gives the same
+matrix. A little further the record names the document the instance refers
+to, as MFC strings: the configuration, the document name and the file path.
+
+The face tables follow the record of the first instance of a document and
+configuration only. A later instance of the same document and configuration
+has a record and no tables, and displays those of the first. A face table
+belongs to the nearest preceding record, which `DisplayMeshPart.table_offset`
+locates in the decoded stream returned by `extract_file(..., mode="decoded")`,
+and for a top-level instance `<name>-<number>` matches
+`AssemblyComponent.instance_name` and `instance_number`. Records of
+sub-assemblies carry no tables, and neither do the records of feature-tree
+entries that are not components, which name no document. sldkit does not
+decode the records or apply the placements, so
 `display.assembly_placement_unverified` stays and callers must not treat the
-tables as component occurrences. In the manifold the stream holds tables for
-one instance of each of its twelve unsuppressed part documents, so even a
-placed display mesh covers 12 of the 24 occurrences in the vendor's STEP
-export.
+tables as component occurrences. In the manifold the stream holds a record
+for each of the 25 components and tables after twelve of them, one per
+unsuppressed part document; twelve more are repeats and one is suppressed.
+Placing only the records that are followed by tables therefore covers 12 of
+the 24 occurrences in the vendor's STEP export, and placing the repeats with
+the tables of their first instance covers all of them.
 
 ## FaceTessellations assemblies
 
@@ -144,11 +162,32 @@ entries, packs each owner's tables once, and names the owner in
 `DisplayMeshPart.instance_index`. `DisplayMeshDocument.instances` carries the
 directory: `path`, the leaf `name` and `number`, `tree_index`, `tables_from`
 (the instance whose tables the occurrence displays: itself for an owner, the
-owner for a repeat, `None` when the file saved none, as for hidden,
-suppressed, or lightweight components and for folders), `stream_index` and
-`section_index` of an owned section, `declared_face_count` beside the
-validated `face_count`, and `body_count`. The sections save no appearance, so
-these parts have no color.
+owner for a repeat, `None` when the directory has no tables for it),
+`stream_index` and `section_index` of an owned section, `declared_face_count`
+beside the validated `face_count`, and `body_count`. The sections save no
+appearance, so these parts have no color.
+
+An occurrence without tables is a suppressed component, a part without
+bodies (sketches or reference geometry only), or a folder or pattern marker.
+A hidden component can have its tables saved all the same. The body count is
+zero for every occurrence without tables, so it does not tell a part without
+bodies from a component whose tessellation is simply not in the file. The
+component tree does, where it records bounding boxes for components: the
+`swModel` of a component SOLIDWORKS has had loaded carries
+`swLastModifiedStamp` and `swConfigurationFlags` (a component that was never
+loaded, usually a suppressed one, has neither), and in the files examined
+from SOLIDWORKS 2024 and earlier a loaded model with geometry also carries
+`swBoundingBox`. A loaded model without a box, or with a box of zero
+thickness, has nothing to display. Files saved by SOLIDWORKS 2026 write
+`swBoundingBox` for the root model only, which leaves the question open
+there.
+
+An assembly can also be saved without any `FaceTessellations` entry. Its
+`Contents/DisplayLists` is then the environment stream alone, there is no
+table anywhere in the file, and the result is `unsupported` with
+`display.stream_unreadable` for that stream (or `display.no_display_data`
+when the file has no display stream at all). The component tree is complete
+in such a file, bounding boxes included.
 
 The tables are in the referenced part's own coordinates; a section's extent
 equals the part model's `swBoundingBox` in `swXmlContents/COMPINSTANCETREE`.

@@ -145,9 +145,16 @@ validation only.
   `1 0 0 0 0 1 0 0 0 0 1 0 -0.1413918515837503 0.01350010307764066
   0.004650000000000001 1`, and `NAUO1` of the same product sits at
   (-141.392, 13.5, 4.65) mm. The suppressed component has no STEP occurrence.
-- The 12 instance records in the stream (one per unsuppressed part document)
-  all join to a component; no table is left unassigned and no record is
-  nested.
+- The 12 instance records that are followed by face tables (one per
+  unsuppressed part document) all join to a component; no table is left
+  unassigned and no record is nested. The stream holds 25 records in all, one
+  per component: twelve more belong to repeated instances of the same
+  documents and configurations and have no tables, and one belongs to the
+  suppressed component.
+- Each record stores its instance's placement after the path (a flag byte,
+  the rotation when the flag is `1`, the translation in metres and a scale of
+  `1.0`). In all 25 records it equals the matrix read from the component's
+  `swTransform` tokens.
 - Before placement the stored tables span 46.5 x 89.7 x 210.0 mm, with the
   four valve bodies overlapping at the origin. After placement the bounds
   equal the STEP's to the printed 0.1 mm (356.8 x 168.0 x 138.5 mm,
@@ -155,6 +162,11 @@ validation only.
   0.16 mm, p95 0.81 mm, max 8.2 mm, 0.2 % of samples beyond the cell. STEP
   to placed: median 0.16 mm, p95 3.46 mm, 16.0 % beyond the cell, consistent
   with the 12 occurrences that have no tables in the stream.
+- With the twelve repeated instances displaying the tables of the first
+  instance of their document, each at the placement of its own record, STEP
+  to placed becomes median 0.14 mm, p95 0.78 mm, max 4.7 mm with no sample
+  beyond the cell, and placed to STEP median 0.21 mm, p95 0.82 mm, max
+  8.2 mm, 0.1 % beyond the cell.
 - Reading the rotation block transposed (column vectors) keeps the bounds,
   because the valve bodies carry identity or 180° rotations that are their
   own transpose, but raises placed-to-STEP p95 to 2.64 mm and max to 10.7 mm
@@ -171,8 +183,9 @@ from a different internal version.
 
 ### Not established
 
-Nested occurrences (no sample; a nested record would carry two `@`), flexible
-subassemblies, mirrored or scaled occurrences, configuration-specific
-transforms, the meaning of hidden or suppressed beyond the one suppressed
-identity entry, and the API capture itself. The acceptance criteria above are
-unchanged.
+Nested occurrences (no sample with an independent export; a nested record
+reads `<sub>-<m>@<assembly>/<name>-<n>@<sub>`, root first, and stores the
+placement in the root assembly), flexible subassemblies, mirrored or scaled
+occurrences, configuration-specific transforms, the meaning of hidden or
+suppressed beyond the one suppressed identity entry, and the API capture
+itself. The acceptance criteria above are unchanged.
